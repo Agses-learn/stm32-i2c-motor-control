@@ -1,0 +1,17 @@
+# Keil build outputs and local IDE state
+STM32/OUT/
+STM32/LIST/
+STM32/Download_*/
+*.uvgui*
+*.uvopt
+*.dep
+*.bak
+*.tmp
+*.build_log.htm
+
+# Local flashing tool
+STM32/FlyMcu.exe
+
+# OS files
+Thumbs.db
+Desktop.ini

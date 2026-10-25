@@ -69,7 +69,6 @@ void MotorControl_Reset(void) {
 
     s_enabled = enable;
 
-    printf("enable = %d",enable);
     if(s_enabled == 0) {
         for(i = 0; i < MOTOR_CHANNEL_COUNT; i++) {
             //清零目标数组
@@ -194,7 +193,6 @@ void MotorControl_Update(float dt_s) {
 
     //读取 20ms 编码器增量(16位)
     ret = Motor_ReadEncoder20ms(s_encoder);
-    printf("encoder=%d,ret = %d\r\n",s_encoder[0],ret);
     //如果读取失败，四路 PWM 清零
     if(!ret) {
         MotorControl_StopPWM();
@@ -213,9 +211,10 @@ void MotorControl_Update(float dt_s) {
         s_pwm_command[i] = MotorControl_FloatToPWM(s_output[i]);
     }
 
-    printf("s_output[0]=%f,s_output[1]=%f,s_output[2]=%f,s_output[3]=%f\n \
-        s_encoder[0]=%d,s_encoder[1]=%d,s_encoder[2]=%d,s_encoder[3]=%d,s_target[0]=%f\n",
-       s_output[0],s_output[1],s_output[2],s_output[3],s_encoder[0],s_encoder[1],s_encoder[2],s_encoder[3],s_target[0]);
+    printf("%.2f,%d,%d\r\n",
+       s_target[MOTOR_CHANNEL_A],
+       (int)s_encoder[MOTOR_CHANNEL_A],
+       (int)s_pwm_command[MOTOR_CHANNEL_A]);
     MotorControl_SendPWM();
 }
 

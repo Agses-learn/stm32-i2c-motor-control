@@ -260,11 +260,15 @@ void uart5_send_str(char *s)
 /* 串口1中断服务程序 */
 void USART1_IRQHandler(void)
 {
-	//先判断标志位
-	if (USART_GetITStatus(USART1, USART_IT_RXNE) == SET)
-	{
-		USART_ClearITPendingBit(USART1, USART_IT_RXNE);  
-	}
+    uint32_t status = USART1->SR;
+
+    /* Reading SR then DR clears RXNE and receive errors, including ORE.
+     * Commands are not implemented yet, so received bytes are discarded. */
+    if (status & (USART_FLAG_RXNE | USART_FLAG_ORE | USART_FLAG_NE |
+                  USART_FLAG_FE | USART_FLAG_PE))
+    {
+        (void)USART1->DR;
+    }
 }
 
 /***********************************************

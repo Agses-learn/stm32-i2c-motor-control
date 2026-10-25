@@ -3,21 +3,68 @@
     根据车子类型选择合适的参数
 */
 #include "main.h"
+#include "imu.h"
+#include "mpu6050.h"
 
 #define tb_interrupt_open() {__enable_irq();}	//总中断打开
 #define motor_mode   0  //0代表520电机   1代表TT马达    2代表310电机
 #define encoder_mode  0  //设置编码方向极性:默认0，设置1取反
+#define IMU_RAW_TEST 1   //第一阶段只测试 MPU6050 原始数据，禁止电机自动运行
 
 static volatile u32 systick_ms = 0; /* 记录时间 */
 void SysTick_Init(void);
 
 int main(void)
 {
+    IMU_RawData imu_data;
+    uint8_t who_am_i = 0U;
+    uint8_t ret;
+    uint8_t pwr_mgmt_1 = 0U;
+    uint8_t pwr_mgmt_2 = 0U;
+    uint8_t gyro_config = 0U;
+    uint8_t accel_config = 0U;
+
     rcc_init();
     SysTick_Init();
     tb_interrupt_open();
     uart1_init(115200);
 
+#if IMU_RAW_TEST
+    printf("IMU raw test start\r\n");
+    ret = IMU_Init();
+    if (ret != 0U) {
+        printf("IMU init failed, code=%u\r\n", ret);
+        while (1) {
+            delay_ms(500U);
+        }
+    }
+
+    ret = IMU_ReadWhoAmI(&who_am_i);
+    printf("IMU WHO_AM_I=0x%02X, ret=%u\r\n", who_am_i, ret);
+    (void)MPU_Read_Byte(MPU_PWR_MGMT_1_REG, &pwr_mgmt_1);
+    (void)MPU_Read_Byte(MPU_PWR_MGMT_2_REG, &pwr_mgmt_2);
+    (void)MPU_Read_Byte(MPU_GYRO_CONFIG_REG, &gyro_config);
+    (void)MPU_Read_Byte(MPU_ACCEL_CONFIG_REG, &accel_config);
+    printf("IMU REG 6B=0x%02X,6C=0x%02X,1B=0x%02X,1C=0x%02X\r\n",
+           pwr_mgmt_1, pwr_mgmt_2, gyro_config, accel_config);
+    while (1) {
+        ret = IMU_ReadRaw(&imu_data);
+        if (ret == 0U) {
+            /* 7 个纯数字字段，便于串口助手或 SerialPlot 直接解析。 */
+            printf("%d,%d,%d,%d,%d,%d,%d\r\n",
+                   imu_data.accel_x,
+                   imu_data.accel_y,
+                   imu_data.accel_z,
+                   imu_data.gyro_x,
+                   imu_data.gyro_y,
+                   imu_data.gyro_z,
+                   imu_data.temperature_cdeg);
+        } else {
+            printf("IMU read failed, code=%u\r\n", ret);
+        }
+        delay_ms(20U);
+    }
+#else
     soft_i2c_gpio_init();
     Motor_Init();
     delay_ms(20);
@@ -29,6 +76,7 @@ int main(void)
     {
         delay_ms(20);
     }
+#endif
 }
 void rcc_init(void) {
 	ErrorStatus HSEStartUpStatus;

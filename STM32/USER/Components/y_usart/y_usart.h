@@ -18,6 +18,8 @@ void uart3_send_str(char *s);
 
 void uart2_init(u32 baud);
 void uart2_send_str(char *s);
+/* Copies one binary frame into an interrupt-driven TX buffer. 1 = queued. */
+uint8_t uart2_send_frame_async(const uint8_t *data, uint8_t length);
 
 
 #endif

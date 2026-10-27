@@ -3,6 +3,8 @@
     根据车子类型选择合适的参数
 */
 #include "main.h"
+#include "imu.h"
+#include "telemetry.h"
 
 #define tb_interrupt_open() {__enable_irq();}	//总中断打开
 #define motor_mode   0  //0代表520电机   1代表TT马达    2代表310电机
@@ -13,21 +15,40 @@ void SysTick_Init(void);
 
 int main(void)
 {
+    uint8_t imu_ready;
+    uint32_t last_sample_ms;
+
     rcc_init();
     SysTick_Init();
     tb_interrupt_open();
     uart1_init(115200);
+    uart2_init(115200);
 
     soft_i2c_gpio_init();
     Motor_Init();
     delay_ms(20);
+    imu_ready = (uint8_t)(IMU_Init() == 0U);
+    if (imu_ready == 0U)
+    {
+        printf("IMU init failed\r\n");
+    }
 
-    /* 驱动板内部闭环速度控制，参数范围为 -1.0 到 1.0。 */
-    motor_speed_set(-0.5f, -0.5f, -0.5f, -0.5f);
+    /* 上传阶段默认停车，速度命令接收将在后续接入。 */
+    motor_speed_set(0.0f, 0.0f, 0.0f, 0.0f);
+    last_sample_ms = millis();
 
     while (1)
     {
-        delay_ms(20);
+        uint32_t now_ms = millis();
+        if ((uint32_t)(now_ms - last_sample_ms) >= 20U)
+        {
+            last_sample_ms = now_ms;
+            Telemetry_SendSample(now_ms, imu_ready);
+        }
+        else
+        {
+            __WFI();
+        }
     }
 }
 void rcc_init(void) {

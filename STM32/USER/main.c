@@ -4,6 +4,7 @@
 */
 #include "main.h"
 #include "imu.h"
+#include "speed_command.h"
 #include "telemetry.h"
 
 #define tb_interrupt_open() {__enable_irq();}	//总中断打开
@@ -26,6 +27,8 @@ int main(void)
 
     soft_i2c_gpio_init();
     Motor_Init();
+    /* Write zero before the IMU reset delay; retry later if I2C fails. */
+    SpeedCommand_Init(millis());
     delay_ms(20);
     imu_ready = (uint8_t)(IMU_Init() == 0U);
     if (imu_ready == 0U)
@@ -33,13 +36,12 @@ int main(void)
         printf("IMU init failed\r\n");
     }
 
-    /* 上传阶段默认停车，速度命令接收将在后续接入。 */
-    motor_speed_set(0.0f, 0.0f, 0.0f, 0.0f);
     last_sample_ms = millis();
 
     while (1)
     {
         uint32_t now_ms = millis();
+        SpeedCommand_Poll(now_ms);
         if ((uint32_t)(now_ms - last_sample_ms) >= 20U)
         {
             last_sample_ms = now_ms;
@@ -74,30 +76,6 @@ void delay_ms(unsigned int t) {
 		t1 = 7200;
 		while(t1--);
 	}
-}
-//发送命令函数封装
-void send_command(const char *format, ...)
-{
-    char cmd_buf[64];
-    va_list args;
-    va_start(args, format);
-    vsprintf(cmd_buf, format, args);
-    va_end(args);
-    
-    uart2_send_str(cmd_buf);  
-}
-// 发送电机类型设置命令
-void send_motor_type_config(uint8_t type)
-{
-    send_command("$MOTOR_4CH_SET:%hhu!", type);
-    delay_ms(50);  // 等待设备响应
-}
-
-// 发送编码器极性设置命令
-void send_encoder_polarity_config(uint8_t polarity)
-{
-    send_command("$MOTOR_4CH_SET_ENCPDER_POLARITY:%hhu!", polarity);
-    delay_ms(50);
 }
 void SysTick_Init(void) // 1毫秒@72MHz
 {

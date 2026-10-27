@@ -217,6 +217,8 @@ void motor_speed_set(float A, float B, float C, float D)
 
 void Motor_Init(void)
 {
+    /* Clear any retained speed before slower board configuration. */
+    Motor_SetSpeed(0U, 0U, 0U, 0U);
     // 初始化电机
     Motor_SetType(0);
 	delay_ms(20);

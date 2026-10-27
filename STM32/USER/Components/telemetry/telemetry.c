@@ -4,12 +4,15 @@
 
 #include "imu.h"
 #include "motor_4ch.h"
+#include "speed_command.h"
 #include "y_usart.h"
 
 #define TELEMETRY_PAYLOAD_SIZE   35U
 #define TELEMETRY_CRC_OFFSET     42U
 #define TELEMETRY_ENCODER_VALID  0x01U
 #define TELEMETRY_IMU_VALID      0x02U
+#define TELEMETRY_COMMAND_ACTIVE 0x04U
+#define TELEMETRY_MOTOR_FAULT    0x08U
 
 static uint16_t s_sequence;
 static uint32_t s_dropped_frames;
@@ -76,6 +79,14 @@ uint8_t Telemetry_SendSample(uint32_t timestamp_ms, uint8_t imu_ready)
             /* A partial I2C read must not look like a complete sample. */
             memset(&imu, 0, sizeof(imu));
         }
+    }
+    if (SpeedCommand_IsActive() != 0U)
+    {
+        flags |= TELEMETRY_COMMAND_ACTIVE;
+    }
+    if (SpeedCommand_HasMotorFault() != 0U)
+    {
+        flags |= TELEMETRY_MOTOR_FAULT;
     }
 
     frame[0] = 0xA5U;

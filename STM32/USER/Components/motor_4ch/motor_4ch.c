@@ -206,7 +206,12 @@ uint8_t Motor_ReadEncoderTotal(int32_t enc[4])
  */
 void motor_speed_set(float A, float B, float C, float D)
 {
-	    // 2. 浮点数转有符号速度 + 四舍五入
+	    /* Board speed register is a signed byte in 0.01 m/s units. */
+	    if (A > 1.27f) A = 1.27f; else if (A < -1.27f) A = -1.27f;
+	    if (B > 1.27f) B = 1.27f; else if (B < -1.27f) B = -1.27f;
+	    if (C > 1.27f) C = 1.27f; else if (C < -1.27f) C = -1.27f;
+	    if (D > 1.27f) D = 1.27f; else if (D < -1.27f) D = -1.27f;
+	    // 浮点数转有符号速度 + 四舍五入
     int8_t sA = (int8_t)roundf(A * 100);
     int8_t sB = (int8_t)roundf(B * 100);
     int8_t sC = (int8_t)roundf(C * 100);

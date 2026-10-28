@@ -4,8 +4,10 @@
 */
 #include "main.h"
 #include "imu.h"
-#include "speed_command.h"
+#include "cmd_vel_receiver.h"
 #include "telemetry.h"
+#include "base_control.h"
+#include "chassis_config.h"
 
 #define tb_interrupt_open() {__enable_irq();}	//总中断打开
 #define motor_mode   0  //0代表520电机   1代表TT马达    2代表310电机
@@ -18,6 +20,8 @@ int main(void)
 {
     uint8_t imu_ready;
     uint32_t last_sample_ms;
+    BaseControlConfig base_config = {0};
+    CmdVelCommand command;
 
     rcc_init();
     SysTick_Init();
@@ -27,8 +31,21 @@ int main(void)
 
     soft_i2c_gpio_init();
     Motor_Init();
-    /* Write zero before the IMU reset delay; retry later if I2C fails. */
-    SpeedCommand_Init(millis());
+    base_config.wheel_diameter =
+        (float)CHASSIS_WHEEL_DIAMETER_MM / 1000.0f;
+    base_config.wheel_track =
+        (float)CHASSIS_WHEEL_TRACK_MM / 1000.0f;
+    base_config.encoder_counts_per_revolution[0] = CHASSIS_ENCODER_CPR_A;
+    base_config.encoder_counts_per_revolution[1] = CHASSIS_ENCODER_CPR_B;
+    base_config.encoder_counts_per_revolution[2] = CHASSIS_ENCODER_CPR_C;
+    base_config.encoder_counts_per_revolution[3] = CHASSIS_ENCODER_CPR_D;
+    base_config.encoder_sign[0] = CHASSIS_ENCODER_SIGN_A;
+    base_config.encoder_sign[1] = CHASSIS_ENCODER_SIGN_B;
+    base_config.encoder_sign[2] = CHASSIS_ENCODER_SIGN_C;
+    base_config.encoder_sign[3] = CHASSIS_ENCODER_SIGN_D;
+    BaseControl_Init(&base_config);
+    /* BaseControl_Init writes zero before the IMU reset delay. */
+    CmdVelReceiver_Init();
     delay_ms(20);
     imu_ready = (uint8_t)(IMU_Init() == 0U);
     if (imu_ready == 0U)
@@ -41,11 +58,29 @@ int main(void)
     while (1)
     {
         uint32_t now_ms = millis();
-        SpeedCommand_Poll(now_ms);
+        CmdVelReceiver_Poll(now_ms);
+        if (CmdVelReceiver_GetLatest(&command) != 0U)
+        {
+            BaseControl_SetCommand(command.linear_x, command.angular_z,
+                                   command.received_ms, command.generation);
+        }
+        else
+        {
+            BaseControl_ClearCommand();
+        }
+        now_ms = millis();
         if ((uint32_t)(now_ms - last_sample_ms) >= 20U)
         {
-            last_sample_ms = now_ms;
-            Telemetry_SendSample(now_ms, imu_ready);
+            int32_t encoder_total[4] = {0, 0, 0, 0};
+            uint8_t encoder_valid;
+            uint32_t sample_ms;
+
+            encoder_valid = Motor_ReadEncoderTotal(encoder_total);
+            sample_ms = millis();
+            last_sample_ms = sample_ms;
+            BaseControl_Update(sample_ms, encoder_total, encoder_valid);
+            Telemetry_SendSample(sample_ms, encoder_total,
+                                 encoder_valid, imu_ready);
         }
         else
         {

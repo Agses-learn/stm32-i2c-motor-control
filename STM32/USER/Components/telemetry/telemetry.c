@@ -3,8 +3,7 @@
 #include <string.h>
 
 #include "imu.h"
-#include "motor_4ch.h"
-#include "speed_command.h"
+#include "base_control.h"
 #include "y_usart.h"
 
 #define TELEMETRY_PAYLOAD_SIZE   35U
@@ -54,17 +53,18 @@ static uint16_t Telemetry_Crc16(const uint8_t *data, uint8_t length)
     return crc;
 }
 
-uint8_t Telemetry_SendSample(uint32_t timestamp_ms, uint8_t imu_ready)
+uint8_t Telemetry_SendSample(uint32_t timestamp_ms,
+                             const int32_t encoder_total[4],
+                             uint8_t encoder_valid, uint8_t imu_ready)
 {
     uint8_t frame[TELEMETRY_FRAME_SIZE];
-    int32_t encoder_total[4] = {0, 0, 0, 0};
     IMU_RawData imu = {0};
     uint8_t flags = 0U;
     uint8_t offset;
     uint8_t i;
     uint16_t crc;
 
-    if (Motor_ReadEncoderTotal(encoder_total) == 1U)
+    if (encoder_valid != 0U && encoder_total != 0)
     {
         flags |= TELEMETRY_ENCODER_VALID;
     }
@@ -80,11 +80,11 @@ uint8_t Telemetry_SendSample(uint32_t timestamp_ms, uint8_t imu_ready)
             memset(&imu, 0, sizeof(imu));
         }
     }
-    if (SpeedCommand_IsActive() != 0U)
+    if (BaseControl_IsCommandActive() != 0U)
     {
         flags |= TELEMETRY_COMMAND_ACTIVE;
     }
-    if (SpeedCommand_HasMotorFault() != 0U)
+    if (BaseControl_HasMotorFault() != 0U)
     {
         flags |= TELEMETRY_MOTOR_FAULT;
     }
@@ -103,7 +103,10 @@ uint8_t Telemetry_SendSample(uint32_t timestamp_ms, uint8_t imu_ready)
 
     for (i = 0U; i < 4U; i++)
     {
-        Telemetry_WriteU32(&frame[offset], (uint32_t)encoder_total[i]);
+        Telemetry_WriteU32(&frame[offset],
+                           (uint32_t)((encoder_valid != 0U &&
+                                       encoder_total != 0) ?
+                                      encoder_total[i] : 0));
         offset += 4U;
     }
 

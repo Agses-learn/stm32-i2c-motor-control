@@ -68,17 +68,51 @@ void Kinematics_GetVelocities(KinematicsVelocities *velocities, const Kinematics
         config->wheel_circumference_ * RPM_TO_RPS;
     velocities->linear_y = 0.0f;
     velocities->angular_z =
-        (right_rpm - left_rpm) * RPM_TO_RPS * 2.0f /
+        (right_rpm - left_rpm) * RPM_TO_RPS *
+        config->wheel_circumference_ /
         config->wheels_y_distance_;
+}
+
+uint8_t Kinematics_CalculateWheelSpeeds(KinematicsWheelSpeeds *speeds,
+                                        float linear_x, float angular_z,
+                                        float wheel_track_m,
+                                        float max_wheel_m_s)
+{
+    float left_m_s;
+    float right_m_s;
+    float max_abs_m_s;
+    float scale;
+
+    if (speeds == 0 || wheel_track_m < 0.0f || max_wheel_m_s <= 0.0f ||
+        (wheel_track_m == 0.0f && angular_z != 0.0f))
+    {
+        return 0U;
+    }
+
+    left_m_s = linear_x - angular_z * wheel_track_m * 0.5f;
+    right_m_s = linear_x + angular_z * wheel_track_m * 0.5f;
+
+    /* Scale both sides together to retain the requested turn radius. */
+    max_abs_m_s = fmaxf(fabsf(left_m_s), fabsf(right_m_s));
+    if (max_abs_m_s > max_wheel_m_s)
+    {
+        scale = max_wheel_m_s / max_abs_m_s;
+        left_m_s *= scale;
+        right_m_s *= scale;
+    }
+
+    speeds->motor1 = left_m_s;
+    speeds->motor2 = right_m_s;
+    speeds->motor3 = left_m_s;
+    speeds->motor4 = right_m_s;
+    return 1U;
 }
 
 void Kinematics_CalculateRPM(KinematicsRpm *rpm, const KinematicsConfig *config,
                              float linear_x, float linear_y, float angular_z)
 {
-    float left_rpm;
-    float right_rpm;
-    float max_abs_rpm;
-    float scale;
+    KinematicsWheelSpeeds wheel_speeds;
+    float rpm_per_m_s;
 
     if (rpm == 0 || config == 0 ||
         config->wheel_circumference_ <= 0.0f ||
@@ -96,21 +130,25 @@ void Kinematics_CalculateRPM(KinematicsRpm *rpm, const KinematicsConfig *config,
     /* Differential drive has no lateral velocity component. */
     (void)linear_y;
 
-    left_rpm = (linear_x - angular_z * config->wheels_y_distance_ * 0.5f) *
-               60.0f / config->wheel_circumference_;
-    right_rpm = (linear_x + angular_z * config->wheels_y_distance_ * 0.5f) *
-                60.0f / config->wheel_circumference_;
-
-    /* Scale both sides together so the motion direction is preserved. */
-    max_abs_rpm = fmaxf(fabsf(left_rpm), fabsf(right_rpm));
-    if (max_abs_rpm > config->max_rpm_) {
-        scale = config->max_rpm_ / max_abs_rpm;
-        left_rpm *= scale;
-        right_rpm *= scale;
+    if (Kinematics_CalculateWheelSpeeds(
+            &wheel_speeds, linear_x, angular_z,
+            config->wheels_y_distance_,
+            config->max_rpm_ * config->wheel_circumference_ * RPM_TO_RPS) == 0U)
+    {
+        rpm->motor1 = 0.0f;
+        rpm->motor2 = 0.0f;
+        rpm->motor3 = 0.0f;
+        rpm->motor4 = 0.0f;
+        return;
     }
 
-    rpm->motor1 = Kinematics_Clamp(left_rpm, -config->max_rpm_, config->max_rpm_);
-    rpm->motor2 = Kinematics_Clamp(right_rpm, -config->max_rpm_, config->max_rpm_);
-    rpm->motor3 = Kinematics_Clamp(left_rpm, -config->max_rpm_, config->max_rpm_);
-    rpm->motor4 = Kinematics_Clamp(right_rpm, -config->max_rpm_, config->max_rpm_);
+    rpm_per_m_s = RPS_TO_RPM / config->wheel_circumference_;
+    rpm->motor1 = Kinematics_Clamp(wheel_speeds.motor1 * rpm_per_m_s,
+                                   -config->max_rpm_, config->max_rpm_);
+    rpm->motor2 = Kinematics_Clamp(wheel_speeds.motor2 * rpm_per_m_s,
+                                   -config->max_rpm_, config->max_rpm_);
+    rpm->motor3 = Kinematics_Clamp(wheel_speeds.motor3 * rpm_per_m_s,
+                                   -config->max_rpm_, config->max_rpm_);
+    rpm->motor4 = Kinematics_Clamp(wheel_speeds.motor4 * rpm_per_m_s,
+                                   -config->max_rpm_, config->max_rpm_);
 }

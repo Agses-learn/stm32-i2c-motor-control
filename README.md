@@ -1,13 +1,14 @@
 # STM32 I2C 四路电机控制与串口遥测
 
-STM32F103C8T6 通过软件 I2C 与四路编码器电机驱动板通信，使用驱动板内部速度闭环。固件每约 20 ms 读取四轮累计编码器值和 MPU6050 数据，经 USART2 上传到 ROS2 主机；USART2 同时接收上位机下发的四轮速度命令。没有有效命令或通信超时后，底盘保持零速。
+STM32F103C8T6 通过软件 I2C 与四路编码器电机驱动板通信，使用驱动板内部速度闭环。固件每约 20 ms 读取四轮累计编码器值和 MPU6050 数据，经 USART2 上传到 ROS2 主机；USART2 同时接收由 ROS2 `/cmd_vel` 的 `linear.x`（m/s）、`angular.z`（rad/s）编码而来的底盘速度命令，再解算四轮速度。没有有效命令或通信超时后，底盘保持零速。
 
 ## 工程入口
 
 - Keil 工程：`STM32/Project/32ctl.uvprojx`
 - 主程序和采样周期：`STM32/USER/main.c`
 - 遥测组帧：`STM32/USER/Components/telemetry/`
-- 下行速度帧解析和超时停车：`STM32/USER/Components/speed_command/`
+- 编码器速度与里程计计算：`STM32/USER/Components/base_control/`
+- 下行速度帧解析与最近命令缓存：`STM32/USER/Components/cmd_vel_receiver/`
 - 驱动板协议：`STM32/USER/Components/motor_4ch/`
 - MPU6050 驱动：`STM32/USER/Components/imu/`
 - USART1/USART2：`STM32/USER/Components/y_usart/`
@@ -31,8 +32,10 @@ USART2 TX 连接 3.3 V TTL 串口桥接板的 RX，USART2 RX 连接桥接板的 
 
 ## 当前运行流程
 
-启动后初始化两个串口和驱动板，先向驱动板写入零速，再初始化 MPU6050。USART2 接收中断将字节放入环形缓冲；主循环校验 17 字节速度帧并写入驱动板。若 300 ms 没有成功写入新的有效命令，固件发送零速，并在写入失败时重试。主循环还用 SysTick 毫秒计数安排约 50 Hz 的采样：读取四轮累计计数、读取 IMU 原始数据、编码固定 44 字节遥测帧，再由 USART2 发送中断输出。传感器失败会在帧内清除对应的有效位。
+启动后初始化两个串口和驱动板，先向驱动板写入零速，再初始化 MPU6050。USART2 接收中断将字节放入环形缓冲；`cmd_vel_receiver` 只校验 13 字节底盘速度帧并保存最近的有效命令及接收时间。主循环将命令交给 `base_control`，由 `BaseControl_Update()` 判断超时、解算左右轮速度、写入驱动板或停车。命令接收后超过 300 ms 未更新时，固件发送零速，并在写入失败时每约 50 ms 重试。主循环还用 SysTick 毫秒计数安排约 50 Hz 的采样：读取一次四轮累计计数，交给 `BaseControl_Update()` 计算轮速与里程计，再读取 IMU 原始数据、编码固定 44 字节遥测帧，由 USART2 发送中断输出。传感器失败会在帧内清除对应的有效位。
 
-自定义 `pid/` 和 `motor_control/` 模块保留在工程里，但当前运行流程不调用它们。驱动板内部负责速度闭环。底盘里程计模块尚未周期更新；ROS2 桥接节点可用上传的累计编码器计数与时间戳计算 `/odom/unfiltered`。
+实际左右轮距尚未测量，[底盘参数](STM32/USER/chassis_config.h) 中的 `CHASSIS_WHEEL_TRACK_MM` 暂为 0。当前只接受 `angular.z = 0` 的直行命令；测量轮距并更新参数后才能执行转向命令。各轮方向系数也应在车轮离地时确认。
+
+自定义 `pid/` 和 `motor_control/` 模块保留在工程里，但当前运行流程不调用它们。驱动板内部负责速度闭环。`BaseControl_Update()` 已按实际采样间隔差分四轮累计计数，计算底盘速度并积分里程计。轮径、轮距、各轮每圈计数和编码器正方向需要在 [底盘参数](STM32/USER/chassis_config.h) 中标定；当前尺寸与计数设为 0，因此里程计无效，原始编码器和 IMU 仍正常上传。现有 v1 遥测帧尚不含里程计字段；上位机仍可使用累计计数与时间戳计算 `/odom/unfiltered`。
 
 串口帧字段、字节序、CRC、轮速范围和超时时间见 [桥接协议](docs/telemetry-protocol.md)。ROS2 上位机桥接节点尚未实现。原有 CMSIS 和标准外设库的版权及许可声明保留在对应文件中。

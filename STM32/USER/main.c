@@ -31,7 +31,10 @@ int main(void)
     uart2_init(115200);
 
     soft_i2c_gpio_init();
-    Motor_Init();
+    if (Motor_Init() == 0U)
+    {
+        printf("Motor init failed\r\n");
+    }
     base_config.wheel_diameter =
         (float)CHASSIS_WHEEL_DIAMETER_MM / 1000.0f;
     base_config.wheel_track =

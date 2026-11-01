@@ -12,5 +12,6 @@ uint8_t Motor_ReadEncoder20ms(int16_t enc[4]);
 uint8_t Motor_ReadEncoderTotal(int32_t enc[4]);
 
 void motor_speed_set(float A, float B, float C, float D);
-void Motor_Init(void);
+/* Returns 1 when all initialization writes succeed, otherwise 0. */
+uint8_t Motor_Init(void);
 #endif

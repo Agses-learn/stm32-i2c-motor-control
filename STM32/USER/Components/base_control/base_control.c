@@ -110,26 +110,38 @@ static uint8_t BaseControl_ApplyCommand(float linear_x, float angular_z)
 static void BaseControl_UpdateDrive(uint32_t timestamp_ms)
 {
     uint8_t result;
+    uint8_t command_pending;
+    uint8_t command_fresh;
 
-    if (s_has_command != 0U &&
+    command_fresh = (uint8_t)(s_has_command != 0U &&
         (uint32_t)(timestamp_ms - s_command_received_ms) <
-            BASE_CONTROL_COMMAND_TIMEOUT_MS)
+        BASE_CONTROL_COMMAND_TIMEOUT_MS);
+
+    if (command_fresh != 0U)
     {
         if (s_has_applied_generation == 0U ||
             s_command_generation != s_applied_generation)
         {
-            s_applied_generation = s_command_generation;
-            s_has_applied_generation = 1U;
             result = BaseControl_ApplyCommand(s_command_linear_x,
                                                s_command_angular_z);
             if (result == BASE_CONTROL_COMMAND_APPLIED)
             {
+                /* Only acknowledge a generation after the I2C write succeeds. */
+                s_applied_generation = s_command_generation;
+                s_has_applied_generation = 1U;
                 s_command_active = 1U;
                 s_stop_pending = 0U;
                 s_motor_fault = 0U;
             }
             else
             {
+                /* Invalid geometry is a consumed command; a motor I2C failure
+                 * remains pending so the same command is retried next cycle. */
+                if (result == BASE_CONTROL_COMMAND_INVALID)
+                {
+                    s_applied_generation = s_command_generation;
+                    s_has_applied_generation = 1U;
+                }
                 s_command_active = 0U;
                 s_stop_pending = 1U;
                 s_last_stop_attempt_ms = timestamp_ms -
@@ -156,7 +168,13 @@ static void BaseControl_UpdateDrive(uint32_t timestamp_ms)
         if (Motor_SetSpeed(0U, 0U, 0U, 0U) == 1U)
         {
             s_stop_pending = 0U;
-            s_motor_fault = 0U;
+            command_pending = (uint8_t)(command_fresh != 0U &&
+                (s_has_applied_generation == 0U ||
+                 s_command_generation != s_applied_generation));
+            if (command_pending == 0U)
+            {
+                s_motor_fault = 0U;
+            }
         }
         else
         {

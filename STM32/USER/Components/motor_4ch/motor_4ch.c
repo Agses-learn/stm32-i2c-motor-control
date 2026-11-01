@@ -220,16 +220,31 @@ void motor_speed_set(float A, float B, float C, float D)
     Motor_SetSpeed(sA, sB, sC, sD);
 }
 
-void Motor_Init(void)
+uint8_t Motor_Init(void)
 {
     /* Clear any retained speed before slower board configuration. */
-    Motor_SetSpeed(0U, 0U, 0U, 0U);
+    delay_ms(20U);
+    if (Motor_SetSpeed(0U, 0U, 0U, 0U) == 0U)
+    {
+        return 0U;
+    }
     // 初始化电机
-    Motor_SetType(0);
-	delay_ms(20);
-    Motor_SetEncoderPolarity(0);
-	delay_ms(20);
-    Motor_ClearEncoder();
-	delay_ms(20);
+    delay_ms(20U);
+    if (Motor_SetType(0U) == 0U)
+    {
+        return 0U;
+    }
+    delay_ms(20U);
+    if (Motor_SetEncoderPolarity(0U) == 0U)
+    {
+        return 0U;
+    }
+    delay_ms(20U);
+    if (Motor_ClearEncoder() == 0U)
+    {
+        return 0U;
+    }
+    delay_ms(20U);
+    return 1U;
 }
 

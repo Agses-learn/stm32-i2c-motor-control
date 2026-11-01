@@ -3,11 +3,11 @@
 
 /* Measure between the left and right wheel contact lines, in millimetres.
  * Zero keeps rotation commands disabled until the real chassis is measured. */
-#define CHASSIS_WHEEL_TRACK_MM 0U
+#define CHASSIS_WHEEL_TRACK_MM 185U
 
 /* Set these from measurements or the driver board documentation.
  * Zero keeps encoder odometry invalid until calibration is complete. */
-#define CHASSIS_WHEEL_DIAMETER_MM 0U
+#define CHASSIS_WHEEL_DIAMETER_MM 65U
 #define CHASSIS_ENCODER_CPR_A 0U
 #define CHASSIS_ENCODER_CPR_B 0U
 #define CHASSIS_ENCODER_CPR_C 0U
@@ -26,6 +26,12 @@
 #define CHASSIS_MOTOR_SIGN_C (-1)
 #define CHASSIS_MOTOR_SIGN_D (-1)
 #define CHASSIS_MAX_WHEEL_MM_S 500U
+
+/* Temporary calibration mode. Set to 0 after CPR and direction signs are
+ * confirmed. Keep the wheels lifted while the motor direction test runs. */
+#define CHASSIS_CALIBRATION_DEBUG 1U
+#define CHASSIS_CALIBRATION_MOTOR_TEST_SPEED 10U
+#define CHASSIS_CALIBRATION_MOTOR_TEST_MS 1000U
 
 #if CHASSIS_MAX_WHEEL_MM_S == 0 || CHASSIS_MAX_WHEEL_MM_S > 1270
 #error CHASSIS_MAX_WHEEL_MM_S must fit the motor board signed speed byte

@@ -17,12 +17,115 @@ static volatile u32 systick_ms = 0; /* 记录时间 */
 void SysTick_Init(void);
 u32 millis(void);
 
+#if CHASSIS_CALIBRATION_DEBUG
+static void Calibration_PrintEncoder(const char *tag,
+                                     const int32_t encoder[4])
+{
+    printf("%s,%ld,%ld,%ld,%ld\r\n", tag,
+           (long)encoder[0], (long)encoder[1],
+           (long)encoder[2], (long)encoder[3]);
+}
+
+static void Calibration_SetOneWheel(uint8_t wheel, uint8_t speed)
+{
+    switch (wheel)
+    {
+        case 0U:
+            Motor_SetSpeed(speed, 0U, 0U, 0U);
+            break;
+        case 1U:
+            Motor_SetSpeed(0U, speed, 0U, 0U);
+            break;
+        case 2U:
+            Motor_SetSpeed(0U, 0U, speed, 0U);
+            break;
+        default:
+            Motor_SetSpeed(0U, 0U, 0U, speed);
+            break;
+    }
+}
+
+static void Calibration_Run(void)
+{
+    static const char wheel_name[4] = {'A', 'B', 'C', 'D'};
+    int32_t before[4] = {0, 0, 0, 0};
+    int32_t after[4] = {0, 0, 0, 0};
+    int32_t previous[4] = {0, 0, 0, 0};
+    int32_t current[4] = {0, 0, 0, 0};
+    uint8_t read_result;
+    uint8_t wheel;
+    uint32_t start_ms;
+    uint32_t last_report_ms;
+
+    printf("CALIBRATION MODE\r\n");
+    printf("Keep wheels lifted. Positive motor command test starts.\r\n");
+    printf("Motor test command is raw board speed +%u.\r\n",
+           CHASSIS_CALIBRATION_MOTOR_TEST_SPEED);
+
+    Motor_SetSpeed(0U, 0U, 0U, 0U);
+    Motor_ClearEncoder();
+    delay_ms(20U);
+
+    for (wheel = 0U; wheel < 4U; wheel++)
+    {
+        read_result = Motor_ReadEncoderTotal(before);
+        printf("MOTOR_TEST,%c,START,ret=%u\r\n",
+               wheel_name[wheel], read_result);
+        Calibration_SetOneWheel(wheel,
+                                CHASSIS_CALIBRATION_MOTOR_TEST_SPEED);
+        start_ms = millis();
+        while ((uint32_t)(millis() - start_ms) <
+               CHASSIS_CALIBRATION_MOTOR_TEST_MS)
+        {
+            /* Hold one wheel at the test speed for visual direction check. */
+        }
+        Motor_SetSpeed(0U, 0U, 0U, 0U);
+        delay_ms(50U);
+        read_result = Motor_ReadEncoderTotal(after);
+        printf("MOTOR_TEST,%c,END,ret=%u,delta=%ld\r\n",
+               wheel_name[wheel], read_result,
+               (long)(after[wheel] - before[wheel]));
+    }
+
+    printf("MANUAL_ENCODER_TEST\r\n");
+    printf("Turn each wheel forward exactly one revolution.\r\n");
+    printf("Use ENC_DELTA sign for direction; use total change over one revolution for CPR.\r\n");
+    read_result = Motor_ReadEncoderTotal(previous);
+    Calibration_PrintEncoder("ENC_BASE", previous);
+    printf("ENC_BASE_RET,%u\r\n", read_result);
+    last_report_ms = millis();
+
+    while (1)
+    {
+        if ((uint32_t)(millis() - last_report_ms) >= 200U)
+        {
+            last_report_ms = millis();
+            read_result = Motor_ReadEncoderTotal(current);
+            printf("ENC_TOTAL,%ld,%ld,%ld,%ld,ret=%u\r\n",
+                   (long)current[0], (long)current[1],
+                   (long)current[2], (long)current[3], read_result);
+            printf("ENC_DELTA,%ld,%ld,%ld,%ld\r\n",
+                   (long)(current[0] - previous[0]),
+                   (long)(current[1] - previous[1]),
+                   (long)(current[2] - previous[2]),
+                   (long)(current[3] - previous[3]));
+            previous[0] = current[0];
+            previous[1] = current[1];
+            previous[2] = current[2];
+            previous[3] = current[3];
+        }
+    }
+}
+#endif
+
 int main(void)
 {
     uint8_t imu_ready;
+#if !CHASSIS_CALIBRATION_DEBUG
     uint32_t last_sample_ms;
-    BaseControlConfig base_config = {0};
     CmdVelCommand command;
+#endif
+    BaseControlConfig base_config = {0};
 
     rcc_init();
     SysTick_Init();
@@ -57,8 +160,11 @@ int main(void)
         printf("IMU init failed\r\n");
     }
 
+#if CHASSIS_CALIBRATION_DEBUG
+    Calibration_Run();
+    return 0;
+#else
     last_sample_ms = millis();
-
     while (1)
     {
         uint32_t now_ms = millis();
@@ -97,6 +203,7 @@ int main(void)
             __WFI();
         }
     }
+#endif
 }
 void rcc_init(void) {
 	ErrorStatus HSEStartUpStatus;

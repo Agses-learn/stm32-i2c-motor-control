@@ -76,14 +76,21 @@ int main(void)
         if ((uint32_t)(now_ms - last_sample_ms) >= 20U)
         {
             int32_t encoder_total[4] = {0, 0, 0, 0};
+            KinematicsVelocities velocity = {0.0f, 0.0f, 0.0f};
+            Odometry odometry = {0.0f, 0.0f, 0.0f};
+            uint8_t odometry_valid;
             uint8_t encoder_valid;
             uint32_t sample_ms;
 
             encoder_valid = Motor_ReadEncoderTotal(encoder_total);
             sample_ms = millis();
             last_sample_ms = sample_ms;
-            BaseControl_Update(sample_ms, encoder_total, encoder_valid);
-            Telemetry_SendSample(sample_ms, encoder_total,
+            odometry_valid = BaseControl_Update(sample_ms, encoder_total,
+                                                encoder_valid);
+            BaseControl_GetVelocity(&velocity);
+            BaseControl_GetOdometry(&odometry);
+            Telemetry_SendSample(sample_ms, &velocity, &odometry,
+                                 encoder_total, odometry_valid,
                                  encoder_valid, imu_ready);
         }
         else

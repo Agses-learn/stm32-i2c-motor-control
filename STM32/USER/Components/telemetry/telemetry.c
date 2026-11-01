@@ -78,9 +78,7 @@ static uint16_t Telemetry_Crc16(const uint8_t *data, uint8_t length)
 uint8_t Telemetry_SendSample(uint32_t timestamp_ms,
                              const KinematicsVelocities *velocity,
                              const Odometry *odometry,
-                             const int32_t encoder_total[4],
                              uint8_t odometry_valid,
-                             uint8_t encoder_valid,
                              uint8_t imu_ready)
 {
     uint8_t frame[TELEMETRY_FRAME_SIZE];
@@ -90,10 +88,6 @@ uint8_t Telemetry_SendSample(uint32_t timestamp_ms,
     uint8_t i;
     uint16_t crc;
 
-    if (encoder_valid != 0U && encoder_total != 0)
-    {
-        flags |= TELEMETRY_FLAG_ENCODER_VALID;
-    }
     if (odometry_valid != 0U && velocity != 0 && odometry != 0)
     {
         flags |= TELEMETRY_FLAG_ODOMETRY_VALID;
@@ -159,15 +153,6 @@ uint8_t Telemetry_SendSample(uint32_t timestamp_ms,
             Telemetry_WriteI32(&frame[offset], 0);
             offset += 4U;
         }
-    }
-
-    for (i = 0U; i < 4U; i++)
-    {
-        Telemetry_WriteU32(&frame[offset],
-                           (uint32_t)((encoder_valid != 0U &&
-                                       encoder_total != 0) ?
-                                      encoder_total[i] : 0));
-        offset += 4U;
     }
 
     Telemetry_WriteU16(&frame[offset], (uint16_t)imu.accel_x); offset += 2U;

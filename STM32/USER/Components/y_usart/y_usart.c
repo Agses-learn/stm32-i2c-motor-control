@@ -14,7 +14,7 @@
 
 #include "y_usart.h"
 
-#define UART2_TX_BUFFER_SIZE 80U /* Must hold the 68-byte telemetry v2 frame. */
+#define UART2_TX_BUFFER_SIZE 64U /* Holds the 52-byte telemetry v3 frame. */
 #define UART2_RX_BUFFER_SIZE 64U
 
 static uint8_t s_uart2_tx_buffer[UART2_TX_BUFFER_SIZE];

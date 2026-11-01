@@ -90,8 +90,7 @@ int main(void)
             BaseControl_GetVelocity(&velocity);
             BaseControl_GetOdometry(&odometry);
             Telemetry_SendSample(sample_ms, &velocity, &odometry,
-                                 encoder_total, odometry_valid,
-                                 encoder_valid, imu_ready);
+                                 odometry_valid, imu_ready);
         }
         else
         {

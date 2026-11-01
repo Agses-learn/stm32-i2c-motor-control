@@ -63,7 +63,9 @@ static void Calibration_Run(void)
            CHASSIS_CALIBRATION_MOTOR_TEST_SPEED);
 
     Motor_SetSpeed(0U, 0U, 0U, 0U);
-    Motor_ClearEncoder();
+    delay_ms(20U);
+    read_result = Motor_ClearEncoder();
+    printf("ENC_CLEAR_RET,%u\r\n", read_result);
     delay_ms(20U);
 
     for (wheel = 0U; wheel < 4U; wheel++)

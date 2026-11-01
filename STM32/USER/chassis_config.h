@@ -14,10 +14,10 @@
 #define CHASSIS_ENCODER_CPR_D 0U
 
 /* Sign of each cumulative encoder count when that wheel moves forward. */
-#define CHASSIS_ENCODER_SIGN_A 1
-#define CHASSIS_ENCODER_SIGN_B 1
-#define CHASSIS_ENCODER_SIGN_C 1
-#define CHASSIS_ENCODER_SIGN_D 1
+#define CHASSIS_ENCODER_SIGN_A (-1)
+#define CHASSIS_ENCODER_SIGN_B (-1)
+#define CHASSIS_ENCODER_SIGN_C (-1)
+#define CHASSIS_ENCODER_SIGN_D (-1)
 
 /* Existing BaseControl_SetCommand() negated all four motor commands.
  * Confirm each direction with the wheels lifted before driving on the floor. */

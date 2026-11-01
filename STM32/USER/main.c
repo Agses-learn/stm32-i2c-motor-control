@@ -15,6 +15,7 @@
 
 static volatile u32 systick_ms = 0; /* 记录时间 */
 void SysTick_Init(void);
+u32 millis(void);
 
 int main(void)
 {

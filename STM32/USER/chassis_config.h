@@ -8,10 +8,10 @@
 /* Set these from measurements or the driver board documentation.
  * Zero keeps encoder odometry invalid until calibration is complete. */
 #define CHASSIS_WHEEL_DIAMETER_MM 65U
-#define CHASSIS_ENCODER_CPR_A 0U
-#define CHASSIS_ENCODER_CPR_B 0U
-#define CHASSIS_ENCODER_CPR_C 0U
-#define CHASSIS_ENCODER_CPR_D 0U
+#define CHASSIS_ENCODER_CPR_A 1024U
+#define CHASSIS_ENCODER_CPR_B 1024U
+#define CHASSIS_ENCODER_CPR_C 1024U
+#define CHASSIS_ENCODER_CPR_D 1024U
 
 /* Sign of each cumulative encoder count when that wheel moves forward. */
 #define CHASSIS_ENCODER_SIGN_A (-1)
@@ -29,7 +29,7 @@
 
 /* Temporary calibration mode. Set to 0 after CPR and direction signs are
  * confirmed. Keep the wheels lifted while the motor direction test runs. */
-#define CHASSIS_CALIBRATION_DEBUG 1U
+#define CHASSIS_CALIBRATION_DEBUG 0U
 #define CHASSIS_CALIBRATION_MOTOR_TEST_SPEED 10U
 #define CHASSIS_CALIBRATION_MOTOR_TEST_MS 1000U
 

@@ -1,6 +1,8 @@
 #ifndef KINEMATICS_H
 #define KINEMATICS_H
 
+#include <stdint.h>
+
 #define RPM_TO_RPS (1.0f / 60.0f)
 #define RPS_TO_RPM 60.0f
 
@@ -11,6 +13,15 @@ typedef struct
     float motor3;
     float motor4;
 } KinematicsRpm;
+
+/* Linear speed at each wheel contact point, in m/s. */
+typedef struct
+{
+    float motor1;
+    float motor2;
+    float motor3;
+    float motor4;
+} KinematicsWheelSpeeds;
 
 typedef struct
 {
@@ -38,6 +49,15 @@ void Kinematics_init(KinematicsConfig *config, int motor_max_rpm, float max_rpm_
 void Kinematics_GetVelocities(KinematicsVelocities *velocities,
                               const KinematicsConfig *config,
                               float rpm1, float rpm2, float rpm3, float rpm4);
+
+/* Differential chassis twist to four wheel linear speeds. A/C are left.
+ * wheel_track_m is the left-to-right separation, max_wheel_m_s caps all
+ * wheels with one common scale factor. A nonzero turn needs a measured track.
+ * Returns 1 on success, 0 when geometry/limit is unusable. */
+uint8_t Kinematics_CalculateWheelSpeeds(KinematicsWheelSpeeds *speeds,
+                                        float linear_x, float angular_z,
+                                        float wheel_track_m,
+                                        float max_wheel_m_s);
 
 /* Convert chassis velocity to wheel RPM (A, B, C, D).
  * Positive linear_x means forward. Apply the motor-board direction sign

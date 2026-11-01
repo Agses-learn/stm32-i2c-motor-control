@@ -17,7 +17,11 @@ void uart3_init(u32 baud);
 void uart3_send_str(char *s);
 
 void uart2_init(u32 baud);
-void uart2_send_str(char *s);
+/* Copies one binary frame into an interrupt-driven TX buffer. 1 = queued. */
+uint8_t uart2_send_frame_async(const uint8_t *data, uint8_t length);
+/* Returns 1 when one received byte was copied to data, or 0 if empty. */
+uint8_t uart2_read_byte(uint8_t *data);
+uint32_t uart2_get_rx_overflow_count(void);
 
 
 #endif

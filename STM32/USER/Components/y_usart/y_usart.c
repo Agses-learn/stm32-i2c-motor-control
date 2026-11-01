@@ -14,6 +14,18 @@
 
 #include "y_usart.h"
 
+#define UART2_TX_BUFFER_SIZE 64U
+#define UART2_RX_BUFFER_SIZE 64U
+
+static uint8_t s_uart2_tx_buffer[UART2_TX_BUFFER_SIZE];
+static volatile uint8_t s_uart2_tx_length;
+static volatile uint8_t s_uart2_tx_position;
+static volatile uint8_t s_uart2_tx_busy;
+static volatile uint8_t s_uart2_rx_buffer[UART2_RX_BUFFER_SIZE];
+static volatile uint8_t s_uart2_rx_head;
+static volatile uint8_t s_uart2_rx_tail;
+static volatile uint32_t s_uart2_rx_overflow_count;
+
 
 /* 初始化串口1 */
 void uart1_init(uint32_t BaudRate)
@@ -71,6 +83,13 @@ void uart2_init(u32 baud)
 
 	RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);
 	RCC_APB1PeriphClockCmd(RCC_APB1Periph_USART2, ENABLE);
+	s_uart2_tx_length = 0U;
+	s_uart2_tx_position = 0U;
+	s_uart2_tx_busy = 0U;
+	s_uart2_rx_head = 0U;
+	s_uart2_rx_tail = 0U;
+	s_uart2_rx_overflow_count = 0U;
+	USART_DeInit(USART2);
 
 	GPIO_InitStructure.GPIO_Pin = GPIO_Pin_2;
 	GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF_PP;
@@ -194,20 +213,49 @@ int fputc(int ch, FILE *f)
 	return ch;
 }
 
-/***********************************************
-	函数名称:	uart3_send_str()
-	功能介绍:	串口3发送字符串
-	函数参数:	*s 发送的字符串
-	返回值:		无
- ***********************************************/
-void uart2_send_str(char *s)
+uint8_t uart2_send_frame_async(const uint8_t *data, uint8_t length)
 {
-	while (*s)
+	uint8_t i;
+
+	if (data == NULL || length == 0U || length > UART2_TX_BUFFER_SIZE ||
+	    s_uart2_tx_busy != 0U)
 	{
-		USART_SendData(USART2, *s++);
-		while (USART_GetFlagStatus(USART2, USART_FLAG_TXE) == RESET)
-			;
+		return 0U;
 	}
+
+	/* TXE remains disabled while the main loop fills the shared buffer. */
+	for (i = 0U; i < length; i++)
+	{
+		s_uart2_tx_buffer[i] = data[i];
+	}
+	s_uart2_tx_position = 0U;
+	s_uart2_tx_length = length;
+	s_uart2_tx_busy = 1U;
+	USART_ITConfig(USART2, USART_IT_TXE, ENABLE);
+	return 1U;
+}
+
+uint8_t uart2_read_byte(uint8_t *data)
+{
+	uint8_t tail;
+
+	if (data == NULL)
+	{
+		return 0U;
+	}
+	tail = s_uart2_rx_tail;
+	if (tail == s_uart2_rx_head)
+	{
+		return 0U;
+	}
+	*data = s_uart2_rx_buffer[tail];
+	s_uart2_rx_tail = (uint8_t)((tail + 1U) % UART2_RX_BUFFER_SIZE);
+	return 1U;
+}
+
+uint32_t uart2_get_rx_overflow_count(void)
+{
+	return s_uart2_rx_overflow_count;
 }
 /***********************************************
 	函数名称:	uart3_send_str()
@@ -271,18 +319,43 @@ void USART1_IRQHandler(void)
     }
 }
 
-/***********************************************
-	函数名称:	void USART2_IRQHandler(void)
-	功能介绍:	串口3中断函数
-	函数参数:	无
-	返回值:		无
- ***********************************************/
+/* USART2 receives bridge commands and sends telemetry frames. */
 void USART2_IRQHandler(void)
 {
-	//先判断标志位
-	if (USART_GetITStatus(USART2, USART_IT_RXNE) == SET)
+	uint32_t status = USART2->SR;
+
+	if ((status & (USART_FLAG_RXNE | USART_FLAG_ORE | USART_FLAG_NE |
+	               USART_FLAG_FE | USART_FLAG_PE)) != 0U)
 	{
-		USART_ClearITPendingBit(USART2, USART_IT_RXNE);  
+		uint8_t received = (uint8_t)USART2->DR;
+		if ((status & (USART_FLAG_ORE | USART_FLAG_NE | USART_FLAG_FE |
+		               USART_FLAG_PE)) == 0U)
+		{
+			uint8_t next = (uint8_t)((s_uart2_rx_head + 1U) % UART2_RX_BUFFER_SIZE);
+			if (next != s_uart2_rx_tail)
+			{
+				s_uart2_rx_buffer[s_uart2_rx_head] = received;
+				s_uart2_rx_head = next;
+			}
+			else
+			{
+				s_uart2_rx_overflow_count++;
+			}
+		}
+	}
+
+	if ((status & USART_FLAG_TXE) != 0U &&
+	    (USART2->CR1 & USART_CR1_TXEIE) != 0U)
+	{
+		if (s_uart2_tx_position < s_uart2_tx_length)
+		{
+			USART2->DR = s_uart2_tx_buffer[s_uart2_tx_position++];
+		}
+		else
+		{
+			USART_ITConfig(USART2, USART_IT_TXE, DISABLE);
+			s_uart2_tx_busy = 0U;
+		}
 	}
 }
 
